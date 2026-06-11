@@ -1,0 +1,19 @@
+{
+  "name": "linkedin-job-matcher",
+  "version": "1.0.0",
+  "description": "Scrape LinkedIn jobs, score them against your CV with LLM, save matches to Obsidian / markdown",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "setup": "node index.js --setup"
+  },
+  "dependencies": {
+    "playwright": "^1.44.0",
+    "yaml": "^2.4.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,12 @@
+node_modules/
+
+# Personal data — never commit
+config.yaml
+cv.md
+sessions/
+data/
+output/
+
+# OS
+.DS_Store
+Thumbs.db
