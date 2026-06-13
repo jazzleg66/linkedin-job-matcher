@@ -42,8 +42,17 @@ export function loadConfig(configPath = './config.yaml') {
     cfg.llm.api_key = process.env.LLM_API_KEY;
   }
 
+  // period → hours
+  const PERIOD_HOURS = { day: 24, week: 168, month: 720 };
+  const period = (cfg.period || 'day').toLowerCase();
+  if (!PERIOD_HOURS[period]) {
+    console.error(`\nInvalid period "${period}" in config.yaml. Use: day / week / month\n`);
+    process.exit(1);
+  }
+  cfg.hours = PERIOD_HOURS[period];
+  cfg.period = period;
+
   // Defaults
-  cfg.hours ??= 24;
   cfg.llm.language ??= 'zh';
   cfg.scoring.threshold ??= 70;
   cfg.scoring.max_jobs_per_run ??= 30;

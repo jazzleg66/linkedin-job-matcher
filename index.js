@@ -77,7 +77,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`\nLinkedIn Job Matcher — ${cfg.hours}h window | ${cfg.searches.length} searches`);
+  console.log(`\nLinkedIn Job Matcher — ${cfg.period} | ${cfg.searches.length} searches`);
   if (opts.dryRun) console.log('  [DRY RUN — LLM scoring skipped]');
 
   const browser = await chromium.launch({ headless: false });

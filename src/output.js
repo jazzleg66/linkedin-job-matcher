@@ -77,7 +77,7 @@ export async function saveOutput(scoredJobs, cfg) {
   }
 
   const toAdd = scoredJobs
-    .filter(j => j.score != null)
+    .filter(j => j.score != null && j.score >= 50)
     .sort((a, b) => b.score - a.score);
 
   for (const job of toAdd) {
