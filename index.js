@@ -116,7 +116,7 @@ async function main() {
 
     // Stage 3: Fetch JDs
     console.log('\n[3/4] Fetching job descriptions...');
-    const limit = opts.limit ?? cfg.scoring.max_jobs_per_run;
+    const limit = opts.limit ?? cfg.scoring.max_jobs_per_run ?? null;
     const withJds = await fetchDetails(newJobs, page, context, cfg, limit);
 
     // Stage 4: LLM scoring

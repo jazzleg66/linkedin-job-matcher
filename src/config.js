@@ -55,7 +55,7 @@ export function loadConfig(configPath = './config.yaml') {
   // Defaults
   cfg.llm.language ??= 'zh';
   cfg.scoring.threshold ??= 70;
-  cfg.scoring.max_jobs_per_run ??= 30;
+  // max_jobs_per_run: if not set, fetch all jobs
   cfg.output ??= {};
   cfg.output.dir ??= './output';
   cfg.output.filename ??= 'jobs-{date}.md';

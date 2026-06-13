@@ -45,7 +45,7 @@ async function fetchViaGuestApi(context, jobId) {
 }
 
 export async function fetchDetails(jobs, page, context, cfg, limit) {
-  const toFetch = jobs.slice(0, limit);
+  const toFetch = limit ? jobs.slice(0, limit) : jobs;
   const results = [];
   let sessionDead = false;
 
