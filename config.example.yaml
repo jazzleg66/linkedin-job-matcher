@@ -5,81 +5,47 @@
 # ============================================================
 
 # 搜索条件 / Searches
-# 每条 = 一次 LinkedIn 搜索 / Each entry = one LinkedIn search
+# 每条 = 一次 LinkedIn 搜索，结果自动去重
+# Each entry = one LinkedIn search; results are deduplicated automatically
+# 中英文需分开写两条 / Add separate entries for Chinese and English keywords
 searches:
-  - keywords: "AI Product Manager"
-    location: "Worldwide"
-    remote: true          # 仅远程 / remote jobs only
   - keywords: "AI Product Manager"
     location: "Shanghai, China"
     remote: false
-  - keywords: "AI Solutions"
-    location: "Hong Kong"
+  - keywords: "AI产品经理"
+    location: "Shanghai, China"
     remote: false
+  - keywords: "AI Product Manager"
+    location: "Worldwide"
+    remote: true
 
-# 只看最近 N 小时发布的职位 / Only jobs posted within the last N hours
-hours: 24
-
-# 标题预筛选（正则表达式，不区分大小写）
-# Title pre-filter (regex, case-insensitive)
-title_filter:
-  # 命中以下任一则必定保留（覆盖 exclude）
-  # If title matches any include pattern, always keep (overrides exclude)
-  include:
-    - "ai (architect|架构师)"
-    - "product manager"
-  # 命中以下任一则排除
-  # If title matches any exclude pattern, skip
-  exclude:
-    - "\\bengineer\\b"
-    - "\\bdeveloper\\b"
-    - "\\bsoftware\\b"
-    - "工程师"
-    - "程序员"
+# 时间范围 / Time period
+# day = 24小时内 / week = 最近一周 / month = 最近一个月
+period: day
 
 # 大模型配置 / LLM configuration
-# 支持任何 OpenAI 兼容接口：DeepSeek / Kimi / GLM / OpenAI
-# Works with any OpenAI-compatible API: DeepSeek / Kimi / GLM / OpenAI
+# 支持任何 OpenAI 兼容接口 / Works with any OpenAI-compatible API
 llm:
-  # DeepSeek（国内推荐，成本极低 / Recommended for China users, very cheap）
+  # DeepSeek（国内推荐，成本极低）
   base_url: "https://api.deepseek.com/v1"
   model: "deepseek-chat"
-  # Kimi: base_url: "https://api.moonshot.cn/v1"  model: "moonshot-v1-8k"
-  # GLM:  base_url: "https://open.bigmodel.cn/api/paas/v4"  model: "glm-4-flash"
-  # OpenAI: base_url: "https://api.openai.com/v1"  model: "gpt-4o-mini"
-
-  # API 密钥 / API key
-  # 也可以设置环境变量 LLM_API_KEY（优先级更高）
-  # Or set env var LLM_API_KEY (takes precedence)
+  # Kimi:   base_url: "https://api.moonshot.cn/v1"        model: "moonshot-v1-8k"
+  # GLM:    base_url: "https://open.bigmodel.cn/api/paas/v4"  model: "glm-4-flash"
+  # OpenAI: base_url: "https://api.openai.com/v1"         model: "gpt-4o-mini"
   api_key: "your-api-key-here"
-
-  # 评分理由的语言 / Language for match reasons: zh (中文) or en (English)
-  language: "zh"
+  language: "zh"   # zh = 中文理由 / en = English reasons
 
 # 打分设置 / Scoring settings
 scoring:
-  # 你的简历路径（Markdown 格式）/ Path to your CV (Markdown format)
-  cv_path: "./cv.md"
-
-  # 低于此分数不写入结果 / Minimum score to include in output
-  threshold: 70
-
-  # 每次最多评分数量（控制成本）/ Max jobs to score per run (cost cap)
-  max_jobs_per_run: 30
+  cv_path: "./cv.md"   # 简历路径（Markdown 格式）
+  threshold: 70        # 达到此分数才生成申请建议 / Advice generated for jobs >= threshold
 
 # 输出设置 / Output settings
 output:
-  # 结果保存目录 / Directory to save results
-  # 改成你的 Obsidian vault 路径，例如：
-  # Change to your Obsidian vault path, e.g.:
-  # dir: "D:/Users/YourName/MyVault/@job-search"
-  dir: "./output"
+  dir: "./output"              # 结果保存目录
+  filename: "job-tracker.xlsx" # 单文件，每日追加 / Single file, appended daily
 
-  # 文件名模板（{date} 会被替换为今天日期）
-  # Filename template ({date} replaced with today's date)
-  filename: "jobs-{date}.md"
-
-# 详情页请求间隔（对 LinkedIn 友好）/ Delay between detail page requests (LinkedIn-friendly)
+# 请求间隔 / Request delays (LinkedIn-friendly)
 delays:
   min_ms: 2000
   max_ms: 5000
