@@ -30,20 +30,38 @@ Automatically scrapes LinkedIn for jobs posted in the last 24 hours, scores them
 
 ---
 
+## Install Node.js
+
+If you don't have Node.js installed:
+
+1. Go to [https://nodejs.org](https://nodejs.org) and download the **LTS** version
+2. Run the installer (keep all defaults)
+3. Verify it worked — open a terminal and run:
+
+```bash
+node --version   # should print v18.x or higher
+npm --version    # should print a version number
+```
+
+---
+
 ## Setup
 
 ```bash
-# Install dependencies
+# 1. Clone or download this project, then enter the directory
+cd linkedin-job-matcher
+
+# 2. Install dependencies
 npm install
 
-# Install Playwright browser
+# 3. Install Playwright browser (required — do not skip)
 npx playwright install chromium
 
-# Copy and edit config
+# 4. Copy and edit config
 cp config.example.yaml config.yaml
 # Edit config.yaml: fill in searches, LLM provider, CV path, output dir
 
-# Login to LinkedIn (opens browser)
+# 5. Login to LinkedIn (opens browser)
 node index.js --setup
 ```
 

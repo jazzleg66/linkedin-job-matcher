@@ -28,16 +28,37 @@
 
 ---
 
+## 第零步：安装 Node.js
+
+如果你还没有安装 Node.js：
+
+1. 打开 [https://nodejs.org](https://nodejs.org)，下载 **LTS** 版本
+2. 运行安装包，一路默认，安装完成
+3. 打开终端（Windows 搜索"命令提示符"或"PowerShell"），验证安装：
+
+```bash
+node --version   # 应该输出 v18.x 或更高
+npm --version    # 应该输出版本号
+```
+
+如果报错"不是内部命令"，关掉终端重新打开再试一次。
+
+---
+
 ## 安装
 
 ```bash
-# 1. 进入项目目录
+# 1. 下载项目（点击 GitHub 页面右上角 Code → Download ZIP，解压后进入文件夹）
+#    或者如果你有 git：
+#    git clone <项目地址>
+
+# 2. 进入项目目录
 cd linkedin-job-matcher
 
-# 2. 安装依赖
+# 3. 安装依赖
 npm install
 
-# 3. 安装 Playwright 浏览器（必须，不要跳过）
+# 4. 安装 Playwright 浏览器（必须，不要跳过）
 npx playwright install chromium
 ```
 
