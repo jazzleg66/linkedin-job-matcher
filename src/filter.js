@@ -1,22 +1,30 @@
-export function buildFilter(titleFilterCfg) {
-  const includePatterns = (titleFilterCfg.include || []).map(p => new RegExp(p, 'i'));
-  const excludePatterns = (titleFilterCfg.exclude || []).map(p => new RegExp(p, 'i'));
-
-  return function shouldInclude(title) {
-    if (!title) return false;
-    for (const re of includePatterns) {
-      if (re.test(title)) return true;
+export function extractKeywords(searches) {
+  const words = new Set();
+  for (const s of searches) {
+    const parts = (s.keywords || '').toLowerCase().split(/\s+/);
+    for (const w of parts) {
+      if (w) words.add(w);
     }
-    for (const re of excludePatterns) {
-      if (re.test(title)) return false;
-    }
-    return true;
-  };
+  }
+  return [...words];
 }
 
-export function titleFilter(jobs, titleFilterCfg) {
-  const shouldInclude = buildFilter(titleFilterCfg);
-  return jobs.filter(j => shouldInclude(j.title));
+export function titleFilter(jobs, searches) {
+  const keywords = extractKeywords(searches);
+  const kept = [];
+  let skipped = 0;
+  for (const job of jobs) {
+    if (!job.title) { skipped++; continue; }
+    const lower = job.title.toLowerCase();
+    if (keywords.some(kw => lower.includes(kw))) {
+      kept.push(job);
+    } else {
+      skipped++;
+    }
+  }
+  console.log(`  Keywords: [${keywords.join(', ')}]`);
+  console.log(`  Skipped ${skipped} titles with no keyword match`);
+  return kept;
 }
 
 export function dedupeByJobId(jobs) {

@@ -47,33 +47,73 @@ export async function searchJobs(page, cfg) {
             || card?.querySelector('[class*="title"]')?.textContent?.trim();
 
           const company = card?.querySelector('[class*="company-name"], [class*="subtitle"]')?.textContent?.trim();
-          const location = card?.querySelector('[class*="location"], [class*="caption"], [class*="metadata"]')?.textContent?.trim();
+
+          // Extract clean location — avoid mixing in status badges and time text
+          let location = '';
+          if (card) {
+            const locEl = card.querySelector(
+              '[class*="job-card-container__metadata-wrapper"] li,' +
+              '[class*="job-card-container__metadata-item"],' +
+              '[class*="artdeco-entity-lockup__caption"] li,' +
+              '[class*="job-card__location"],' +
+              '[class*="location"]'
+            );
+            if (locEl) location = locEl.textContent?.trim() || '';
+
+            // If location still empty or too long (contains garbage), scan all small text nodes
+            if (!location || location.length > 120) {
+              const spans = card.querySelectorAll('span, li');
+              for (const el of spans) {
+                const t = el.textContent?.trim() || '';
+                // Location-like: has comma or "Remote" or city name, short
+                if (t.length > 2 && t.length < 80 && !el.querySelector('a') &&
+                    (t.includes(',') || /remote/i.test(t) || /china|hong kong|shanghai|beijing|worldwide/i.test(t))) {
+                  location = t;
+                  break;
+                }
+              }
+            }
+          }
+
+          // Detect remote from any element in the card
+          let isRemote = /\(remote\)/i.test(location);
+          if (!isRemote && card) {
+            isRemote = /\(remote\)/i.test(card.textContent || '');
+          }
 
           const timeEl = card?.querySelector('time');
           const posted = timeEl?.getAttribute('datetime') || timeEl?.textContent?.trim() || '';
 
-          if (title) results.push({ title, company: company || '', location: location || '', link: link.href, posted });
+          if (title) results.push({ title, company: company || '', location: location || '', link: link.href, posted, isRemote });
         });
 
         return results;
       });
 
       let added = 0;
+      let remoteSkipped = 0;
       for (const job of extracted) {
         const linkClean = job.link.split('?')[0];
         if (seenLinks.has(linkClean)) continue;
 
-        // Extract numeric jobId from URL
-        const idMatch = linkClean.match(/\/jobs\/view\/(\d+)/);
+        // Extract numeric jobId from URL (handles both /jobs/view/123/ and slug formats)
+        const idMatch = linkClean.match(/\/jobs\/view\/(?:[^/]*-)?(\d{8,})/);
         if (!idMatch) continue;
         const jobId = idMatch[1];
 
-        // Drop jobs where remote was requested but location doesn't say Remote
-        if (search.remote && !/\(remote\)/i.test(job.location)) continue;
+        // When remote:true, only keep jobs that LinkedIn marks as (Remote)
+        if (search.remote && !job.isRemote) {
+          remoteSkipped++;
+          continue;
+        }
 
         seenLinks.add(linkClean);
         jobs.push({ ...job, link: linkClean, jobId, source: 'LinkedIn' });
         added++;
+      }
+
+      if (search.remote && remoteSkipped > 0) {
+        console.log(`  (Skipped ${remoteSkipped} non-remote jobs)`);
       }
 
       console.log(`  Extracted ${extracted.length} cards, added ${added} new`);

@@ -66,7 +66,7 @@ export async function fetchDetails(jobs, page, context, cfg, limit) {
         waitUntil: 'domcontentloaded',
         timeout: 20000,
       });
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(3000);
 
       const currentUrl = page.url();
       if (/\/(login|authwall|checkpoint)/.test(currentUrl)) {
@@ -91,12 +91,24 @@ export async function fetchDetails(jobs, page, context, cfg, limit) {
           '.jobs-description__content',
           '.jobs-box__html-content',
           '[class*="jobs-description"]',
+          '.description__text',
+          '.show-more-less-html__markup',
+          '[data-test-id="job-details"]',
+          'article',
         ];
         for (const sel of selectors) {
           const el = document.querySelector(sel);
           if (el) {
             const text = el.innerText?.trim();
             if (text && text.length >= 200) return text;
+          }
+        }
+        // Last resort: grab any large text block
+        const allDivs = document.querySelectorAll('div');
+        for (const div of allDivs) {
+          if (div.children.length < 20) {
+            const text = div.innerText?.trim();
+            if (text && text.length >= 500 && text.length < 20000) return text;
           }
         }
         return null;

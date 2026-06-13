@@ -5,11 +5,12 @@ import { resolve } from 'path';
 import { loadConfig } from './src/config.js';
 import { setupSession, importCookies } from './src/session.js';
 import { searchJobs } from './src/search.js';
-import { titleFilter, dedupeByJobId } from './src/filter.js';
+import { titleFilter, dedupeByJobId, extractKeywords } from './src/filter.js';
 import { filterSeen, updateSeen } from './src/seen.js';
 import { fetchDetails } from './src/details.js';
 import { scoreJobs } from './src/score.js';
-import { generateMarkdown, saveOutput, printSummary } from './src/output.js';
+import { generateAdvice } from './src/advice.js';
+import { saveOutput, printSummary } from './src/output.js';
 
 const SESSION_PATH = './sessions/linkedin.json';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
@@ -96,8 +97,9 @@ async function main() {
     console.log(`  Total: ${deduped.length} unique jobs from ${cfg.searches.length} searches`);
 
     // Stage 2a: Title filter
+    const keywords = extractKeywords(cfg.searches);
     console.log('\n[2/4] Filtering by title...');
-    const filtered = titleFilter(deduped, cfg.title_filter);
+    const filtered = titleFilter(deduped, cfg.searches);
     console.log(`  Kept: ${filtered.length} / ${deduped.length} after title filter`);
 
     // Stage 2b: Seen filter
@@ -121,29 +123,28 @@ async function main() {
     let scoredJobs = withJds;
     if (!opts.dryRun) {
       console.log('\n[4/4] Scoring with LLM...');
-      scoredJobs = await scoreJobs(withJds, cv, cfg);
+      scoredJobs = await scoreJobs(withJds, cv, cfg, keywords);
     } else {
       scoredJobs = withJds.map(j => ({ ...j, score: null, reasons: [], concerns: [], scoreError: 'dry_run' }));
     }
 
     stats.scored = scoredJobs.filter(j => j.score != null).length;
-    allJobs = scoredJobs;
+
+    // Generate advice for top jobs
+    let finalJobs = scoredJobs;
+    if (!opts.dryRun) {
+      finalJobs = await generateAdvice(scoredJobs, cv, cfg);
+    }
+    allJobs = finalJobs;
 
     // Update seen cache
-    updateSeen(cache, scoredJobs);
+    updateSeen(cache, finalJobs);
 
     // Output
-    const matched = scoredJobs.filter(j => j.score != null && j.score >= cfg.scoring.threshold).length;
-    const { md, date } = generateMarkdown(scoredJobs, stats, cfg);
-    const filepath = saveOutput(md, date, cfg);
+    const filepath = await saveOutput(finalJobs, cfg);
 
-    printSummary(stats, matched);
-    console.log(`\nSaved: ${filepath}`);
-    if (matched > 0) {
-      console.log(`\n${matched} job(s) matched threshold (≥${cfg.scoring.threshold}). Open the file to review and apply.\n`);
-    } else {
-      console.log('\nNo jobs matched the threshold today.\n');
-    }
+    printSummary(stats, finalJobs, cfg.scoring.threshold);
+    console.log(`Saved: ${filepath}\n`);
   } finally {
     await browser.close();
   }

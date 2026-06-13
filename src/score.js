@@ -1,16 +1,22 @@
 const MAX_JD_CHARS = 6000;
 
-function buildPrompt(cv, job, language) {
+function buildPrompt(cv, job, language, keywords) {
   const isZh = language === 'zh';
+  const kwLine = keywords && keywords.length
+    ? (isZh ? `目标搜索关键词：[${keywords.join(', ')}]` : `Target search keywords: [${keywords.join(', ')}]`)
+    : '';
 
   const systemZh = `你是一位严格的求职匹配评估专家。根据候选人简历评估职位匹配度。
 只输出 JSON，不要输出任何其他文字。格式：
 {"score": <0-100 整数>, "reasons": ["匹配理由1", "理由2"], "concerns": ["顾虑1"]}
 
+${kwLine}
+评分时，职位标题/描述与目标关键词越精准匹配，得分越高（例如 "AI Product Manager" 优于 "AI Engineer"）。
+
 评分标准：
-- 90+：高度匹配（技能、经验、方向全部吻合）
+- 90+：高度匹配（技能、经验、方向全部吻合，标题关键词精准）
 - 70-89：较好匹配（核心技能匹配，有部分差距）
-- 50-69：部分匹配（方向相关但差距明显）
+- 50-69：部分匹配（方向相关但差距明显，或标题只有宽泛关键词如 "AI"）
 - 50以下：不匹配
 
 原则：宁可偏严，资历要求不符和技术栈偏差须扣分。
@@ -22,13 +28,16 @@ ${cv}`;
 Output ONLY valid JSON, no other text. Format:
 {"score": <integer 0-100>, "reasons": ["reason1", "reason2"], "concerns": ["concern1"]}
 
+${kwLine}
+When scoring, give higher scores to roles whose title/description closely matches these keywords (e.g. "AI Product Manager" scores higher than "AI Engineer" even if the candidate has AI skills).
+
 Scoring:
-- 90+: Excellent match (skills, experience, and direction fully aligned)
+- 90+: Excellent match (skills, experience, and direction fully aligned; title keywords precise)
 - 70-89: Good match (core skills match, minor gaps)
-- 50-69: Partial match (relevant direction but significant gaps)
+- 50-69: Partial match (relevant direction but significant gaps, or only broad keywords like "AI" in title)
 - Below 50: Poor match
 
-Be strict: penalize mismatched seniority and tech stack gaps.
+Be strict: penalize mismatched seniority, tech stack gaps, and keyword misalignment.
 
 == Candidate CV ==
 ${cv}`;
@@ -102,10 +111,10 @@ async function callLLM(cfg, messages, useJsonMode) {
   return data.choices?.[0]?.message?.content || '';
 }
 
-export async function scoreJob(cv, job, cfg) {
+export async function scoreJob(cv, job, cfg, keywords = []) {
   if (!job.jd) return { ...job, score: null, reasons: [], concerns: [], scoreError: 'no_jd' };
 
-  const { system, user } = buildPrompt(cv, job, cfg.llm.language);
+  const { system, user } = buildPrompt(cv, job, cfg.llm.language, keywords);
   const messages = [
     { role: 'system', content: system },
     { role: 'user', content: user },
@@ -141,7 +150,7 @@ export async function scoreJob(cv, job, cfg) {
   return { ...job, ...result };
 }
 
-export async function scoreJobs(jobs, cv, cfg) {
+export async function scoreJobs(jobs, cv, cfg, keywords = []) {
   const results = [];
   console.log(`\nScoring ${jobs.length} jobs with LLM...`);
 
@@ -149,7 +158,7 @@ export async function scoreJobs(jobs, cv, cfg) {
     const job = jobs[i];
     process.stdout.write(`  [${i + 1}/${jobs.length}] ${job.title.slice(0, 50)}... `);
 
-    const scored = await scoreJob(cv, job, cfg);
+    const scored = await scoreJob(cv, job, cfg, keywords);
 
     if (scored.score != null) {
       process.stdout.write(`score: ${scored.score}\n`);

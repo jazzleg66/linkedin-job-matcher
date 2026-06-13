@@ -1,142 +1,148 @@
-import { writeFileSync, mkdirSync, existsSync } from 'fs';
+import ExcelJS from 'exceljs';
+import { existsSync, mkdirSync } from 'fs';
 import { join, resolve } from 'path';
 
-function escPipe(s) {
-  return (s || '').replace(/\|/g, '\\|').replace(/\n/g, ' ').trim();
+const HEADERS = [
+  { header: '日期',     key: 'date',     width: 12 },
+  { header: '分数',     key: 'score',    width: 8  },
+  { header: '级别',     key: 'tier',     width: 12 },
+  { header: '职位',     key: 'title',    width: 35 },
+  { header: '公司',     key: 'company',  width: 25 },
+  { header: '地点',     key: 'location', width: 20 },
+  { header: '发布时间', key: 'posted',   width: 12 },
+  { header: '匹配理由', key: 'reasons',  width: 40 },
+  { header: '顾虑',     key: 'concerns', width: 40 },
+  { header: '申请建议', key: 'advice',   width: 50 },
+  { header: '链接',     key: 'link',     width: 10 },
+  { header: '投递状态', key: 'status',   width: 12 },
+  { header: '备注',     key: 'notes',    width: 25 },
+];
+
+const TIER_FILL = {
+  '强烈推荐': { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC6EFCE' } },
+  '值得参考': { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFEB9C' } },
+  '不匹配':   null,
+};
+
+function getTier(score, threshold) {
+  if (score >= threshold) return '强烈推荐';
+  if (score >= 50) return '值得参考';
+  return '不匹配';
 }
 
-function formatDate(isoOrRelative) {
-  if (!isoOrRelative) return '';
-  // If it looks like an ISO datetime, show relative
-  if (isoOrRelative.includes('T')) {
-    const diff = Date.now() - new Date(isoOrRelative).getTime();
-    const h = Math.floor(diff / 3600000);
+function formatPosted(v) {
+  if (!v) return '';
+  if (v.includes('T')) {
+    const h = Math.floor((Date.now() - new Date(v).getTime()) / 3600000);
     if (h < 1) return '<1h ago';
     if (h < 24) return `${h}h ago`;
     return `${Math.floor(h / 24)}d ago`;
   }
-  return isoOrRelative;
+  return v;
 }
 
-export function generateMarkdown(scoredJobs, stats, cfg) {
-  const today = new Date().toISOString().slice(0, 10);
+function setupSheet(ws) {
+  ws.columns = HEADERS;
+  const hr = ws.getRow(1);
+  hr.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F3542' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+  });
+  hr.height = 20;
+  hr.commit();
+}
+
+export async function saveOutput(scoredJobs, cfg) {
   const threshold = cfg.scoring.threshold;
+  const today = new Date().toISOString().slice(0, 10);
 
-  const matched = scoredJobs.filter(j => j.score != null && j.score >= threshold);
-  const belowThreshold = scoredJobs.filter(j => j.score != null && j.score < threshold);
-  const noJd = scoredJobs.filter(j => j.jd == null && j.jdError === 'not_found');
-  const scoreFailed = scoredJobs.filter(j => j.score == null && j.jdError !== 'not_found');
-
-  matched.sort((a, b) => b.score - a.score);
-
-  const lines = [];
-
-  // Frontmatter
-  lines.push('---');
-  lines.push(`date: ${today}`);
-  lines.push(`searches: ${stats.searches}`);
-  lines.push(`scraped: ${stats.scraped}`);
-  lines.push(`after_title_filter: ${stats.afterTitleFilter}`);
-  lines.push(`new_jobs: ${stats.newJobs}`);
-  lines.push(`scored: ${stats.scored}`);
-  lines.push(`matched: ${matched.length}`);
-  lines.push(`threshold: ${threshold}`);
-  lines.push('tags: [job-search]');
-  lines.push('---');
-  lines.push('');
-  lines.push(`# 职位匹配结果 ${today}`);
-  lines.push('');
-
-  if (matched.length === 0) {
-    lines.push(`> 今日无高匹配岗位（阈值 ${threshold} 分）`);
-  } else {
-    // Summary table
-    lines.push(`## 高匹配岗位（≥${threshold}分）`);
-    lines.push('');
-    lines.push('| 分数 | 职位 | 公司 | 地点 | 发布 | 链接 |');
-    lines.push('|------|------|------|------|------|------|');
-    for (const job of matched) {
-      lines.push(`| ${job.score} | ${escPipe(job.title)} | ${escPipe(job.company)} | ${escPipe(job.location)} | ${escPipe(formatDate(job.posted))} | [申请](${job.link}) |`);
-    }
-    lines.push('');
-
-    // Detail sections
-    lines.push('## 详情');
-    lines.push('');
-    for (const job of matched) {
-      lines.push(`### ${job.score} — ${job.title} @ ${job.company}`);
-      lines.push('');
-      if (job.reasons?.length) {
-        lines.push(`**匹配理由**`);
-        for (const r of job.reasons) lines.push(`- ${r}`);
-      }
-      if (job.concerns?.length) {
-        lines.push('');
-        lines.push(`**顾虑**`);
-        for (const c of job.concerns) lines.push(`- ${c}`);
-      }
-      lines.push('');
-      lines.push(`**地点:** ${job.location} | **发布:** ${formatDate(job.posted)}`);
-      lines.push('');
-      lines.push(`[申请链接](${job.link})`);
-      lines.push('');
-      lines.push('---');
-      lines.push('');
-    }
-  }
-
-  // Below-threshold note
-  if (belowThreshold.length > 0) {
-    lines.push(`## 低匹配岗位（<${threshold}分，仅供参考）`);
-    lines.push('');
-    lines.push('| 分数 | 职位 | 公司 | 地点 |');
-    lines.push('|------|------|------|------|');
-    belowThreshold.sort((a, b) => b.score - a.score);
-    for (const job of belowThreshold) {
-      lines.push(`| ${job.score} | ${escPipe(job.title)} | ${escPipe(job.company)} | ${escPipe(job.location)} |`);
-    }
-    lines.push('');
-  }
-
-  // Footnotes
-  if (noJd.length > 0) {
-    lines.push('## 未获取到 JD（已跳过打分）');
-    lines.push('');
-    for (const job of noJd) {
-      lines.push(`- [${job.title} @ ${job.company}](${job.link})`);
-    }
-    lines.push('');
-  }
-
-  if (scoreFailed.length > 0) {
-    lines.push('## 评分失败');
-    lines.push('');
-    for (const job of scoreFailed) {
-      lines.push(`- [${job.title} @ ${job.company}](${job.link}) — ${job.scoreError || ''}`);
-    }
-    lines.push('');
-  }
-
-  return { md: lines.join('\n'), date: today };
-}
-
-export function saveOutput(md, date, cfg) {
   const dir = resolve(cfg.output.dir);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  const filepath = join(dir, cfg.output.filename || 'job-tracker.xlsx');
 
-  const filename = (cfg.output.filename || 'jobs-{date}.md').replace('{date}', date);
-  const filepath = join(dir, filename);
+  const wb = new ExcelJS.Workbook();
+  let ws;
 
-  writeFileSync(filepath, md, 'utf8');
+  if (!existsSync(filepath)) {
+    ws = wb.addWorksheet('Jobs');
+    setupSheet(ws);
+  } else {
+    await wb.xlsx.readFile(filepath);
+    ws = wb.getWorksheet('Jobs');
+    if (!ws) {
+      ws = wb.addWorksheet('Jobs');
+      setupSheet(ws);
+    }
+  }
+
+  const toAdd = scoredJobs
+    .filter(j => j.score != null)
+    .sort((a, b) => b.score - a.score);
+
+  for (const job of toAdd) {
+    const tier = getTier(job.score, threshold);
+    const fill = TIER_FILL[tier];
+
+    const row = ws.addRow([
+      today,
+      job.score,
+      tier,
+      job.title || '',
+      job.company || '',
+      job.location || '',
+      formatPosted(job.posted),
+      (job.reasons || []).join('; '),
+      (job.concerns || []).join('; '),
+      (job.advice || []).map((a, i) => `${i + 1}. ${a}`).join('\n'),
+      { text: 'Apply', hyperlink: job.link || '' },
+      '',
+      '',
+    ]);
+
+    row.eachCell((cell, colNum) => {
+      if (fill) cell.fill = fill;
+      cell.alignment = { wrapText: true, vertical: 'top' };
+      if (colNum === 11 && job.link) {
+        cell.font = { color: { argb: 'FF0563C1' }, underline: true };
+      }
+    });
+
+    row.commit();
+  }
+
+  await wb.xlsx.writeFile(filepath);
   return filepath;
 }
 
-export function printSummary(stats, matched) {
+export function printSummary(stats, scoredJobs, threshold) {
   console.log('\n' + '─'.repeat(50));
-  console.log(`  Scraped:           ${stats.scraped}`);
+  console.log(`  Scraped:            ${stats.scraped}`);
   console.log(`  After title filter: ${stats.afterTitleFilter}`);
   console.log(`  New (unseen):       ${stats.newJobs}`);
   console.log(`  Scored:             ${stats.scored}`);
-  console.log(`  Matched:            ${matched}`);
   console.log('─'.repeat(50));
+
+  const top = [...scoredJobs]
+    .filter(j => j.score != null)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+
+  if (top.length === 0) return;
+
+  console.log('\nTop jobs today:');
+  for (const job of top) {
+    const tag = job.score >= threshold ? ' ★' : '';
+    const reason = job.reasons?.[0] ? `  → ${job.reasons[0]}` : '';
+    const concern = job.concerns?.[0] ? `  ✗ ${job.concerns[0]}` : '';
+    console.log(`\n  [${job.score}]${tag} ${job.title} @ ${job.company} (${job.location})`);
+    if (reason) console.log(`     ${reason}`);
+    if (concern) console.log(`     ${concern}`);
+    if (job.advice?.length) {
+      console.log('     申请建议:');
+      for (const a of job.advice) console.log(`       · ${a}`);
+    }
+    console.log(`     ${job.link}`);
+  }
+  console.log('');
 }
