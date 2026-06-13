@@ -1,35 +1,43 @@
 # LinkedIn 职位匹配器
 
-自动抓取 LinkedIn 24 小时内发布的目标岗位，用大模型根据你的简历打匹配分，高分岗位保存到 Obsidian（或任意目录），点击链接手动投递。
+自动抓取 LinkedIn 24 小时内发布的目标岗位，用大模型根据你的简历打匹配分，结果追加到同一个 Excel 文件，点击链接手动投递。
 
-**不会自动投递简历**，符合 LinkedIn 温和使用规范。
+**不会自动投递简历。**
 
 ---
 
 ## 功能
 
 - 多搜索条件配置（关键词 × 地区 × 远程）
-- 标题正则预筛，减少不相关岗位
+- 关键词自动提取，无需手动维护过滤规则
 - 跨天去重，每天只处理新岗位
 - 自动抓取 JD 全文（主路径 + guest API 回退）
 - LLM 打分（0–100）+ 匹配理由 + 顾虑
+- 高分岗位（≥ 阈值）自动生成 3 条针对性申请建议
+- Excel 输出（`job-tracker.xlsx`）— 颜色分层、每日追加、不覆盖你的备注
+- 每次跑完在终端打印 top 5 摘要
 - 支持 DeepSeek / Kimi / GLM / OpenAI 等任意 OpenAI 兼容接口
-- 结果输出为 Obsidian 友好的 Markdown，含可点击申请链接
+
+---
+
+## 前置要求
+
+- Node.js 18+
+- LinkedIn 账号
+- 大模型 API Key（推荐 DeepSeek，国内可用且成本极低）
 
 ---
 
 ## 安装
 
-**前置：Node.js 18+**
-
 ```bash
-# 1. 克隆或下载本项目
+# 1. 进入项目目录
 cd linkedin-job-matcher
 
 # 2. 安装依赖
 npm install
 
-# 3. 安装 Playwright 浏览器
+# 3. 安装 Playwright 浏览器（必须，不要跳过）
 npx playwright install chromium
 ```
 
@@ -37,45 +45,96 @@ npx playwright install chromium
 
 ## 快速开始
 
-### 第一步：配置文件
+### 第一步：准备简历
+
+在项目目录里找到 `cv.md`，用任意文本编辑器打开，替换成你自己的简历内容。
+
+不会写 Markdown？把简历内容丢给 ChatGPT 或 Claude，说"帮我把这份简历转成 Markdown 格式"，复制结果粘贴进去保存即可。
+
+### 第二步：配置文件
 
 ```bash
 cp config.example.yaml config.yaml
 ```
 
-编辑 `config.yaml`：
-- `searches`：填入你的搜索关键词和目标城市
-- `llm.base_url` + `llm.model`：选择你的大模型提供商（见下方示例）
-- `llm.api_key`：填入 API 密钥（或设置环境变量 `LLM_API_KEY`）
-- `scoring.cv_path`：你的简历路径（Markdown 格式，参考 `cv.example.md`）
-- `output.dir`：结果保存目录（可以直接指向 Obsidian vault 子目录）
+打开 `config.yaml`，修改以下内容：
 
-### 第二步：登录 LinkedIn
+```yaml
+searches:
+  - keywords: "AI Product Manager"   # 搜索关键词
+    location: "Shanghai, China"       # 目标城市
+    remote: false                     # 是否只看远程
+
+llm:
+  base_url: "https://api.deepseek.com/v1"
+  model: "deepseek-chat"
+  api_key: "你的API Key"
+
+scoring:
+  cv_path: "./cv.md"
+  threshold: 70          # 强烈推荐的分数线
+
+output:
+  dir: "C:/Users/你的用户名/Desktop/求职"   # 结果保存文件夹
+  filename: "job-tracker.xlsx"
+```
+
+### 第三步：登录 LinkedIn
 
 ```bash
 node index.js --setup
 ```
 
-浏览器会自动打开 LinkedIn 登录页，手动完成登录，程序检测到登录成功后自动保存 session（最多等待 5 分钟）。
+浏览器自动打开 LinkedIn 登录页，手动完成登录，检测到登录成功后自动关闭并保存 session。
 
-**重要：** session 文件保存在 `sessions/linkedin.json`，已被 .gitignore 排除，不会泄露账号信息。
+> Session 文件保存在 `sessions/linkedin.json`，已被 .gitignore 排除，不会泄露账号信息。
 
-### 第三步：运行
+### 第四步：运行
 
 ```bash
 node index.js
 ```
 
-程序会：
-1. 按配置搜索 24 小时内的岗位
-2. 标题预筛 + 跨天去重
-3. 逐个抓取 JD 全文（随机延迟，温和请求）
-4. LLM 逐岗位打分
-5. 结果保存为 Markdown
+完成后打开你配置的文件夹，找到 `job-tracker.xlsx` 查看结果。
 
 ---
 
-## 大模型提供商配置示例
+## 搜索配置说明
+
+**同时搜索中英文职位：** LinkedIn 的搜索是语言独立的，搜"AI Product Manager"不会返回"AI产品经理"的结果。如果需要两者，添加两条搜索：
+
+```yaml
+searches:
+  - keywords: "AI Product Manager"
+    location: "Shanghai, China"
+    remote: false
+  - keywords: "AI产品经理"
+    location: "Shanghai, China"
+    remote: false
+  - keywords: "AI Product Manager"
+    location: "Worldwide"
+    remote: true
+```
+
+工具会自动跨所有搜索去重，同一岗位不会出现两次。
+
+**修改搜索条件：** 直接编辑 `config.yaml` 的 `searches` 部分，不需要重新 setup。
+
+---
+
+## Pipeline 流程
+
+每次运行经过 5 个阶段：
+
+1. **搜索** — 按配置跑所有搜索，按 jobId 去重
+2. **过滤** — 标题含任意搜索关键词的岗位保留；跳过已见过的岗位
+3. **抓取 JD** — 逐个抓取职位全文描述
+4. **LLM 打分** — 对照你的简历给每个岗位打分，输出匹配理由和顾虑
+5. **申请建议** — 对 ≥ 阈值的岗位生成 3 条可操作的申请准备建议
+
+---
+
+## 大模型提供商
 
 | 提供商 | base_url | model | 说明 |
 |--------|----------|-------|------|
@@ -92,61 +151,55 @@ node index.js
 |------|------|
 | `--setup` | 打开浏览器登录 LinkedIn，保存 session |
 | `--import-cookies <file>` | 从 Cookie-Editor 导出的 JSON 文件导入 cookies |
-| `--dry-run` | 跳过 LLM 打分（测试用，只跑抓取阶段） |
-| `--limit N` | 最多只处理 N 个岗位的 JD 抓取（测试用） |
+| `--dry-run` | 跳过 LLM 打分（测试用） |
+| `--limit N` | 最多处理 N 个岗位的 JD 抓取 |
 | `--config <path>` | 指定 config 文件路径（默认 ./config.yaml） |
 
 ---
 
-## 输出示例
+## Excel 输出说明
 
-```markdown
----
-date: 2026-06-11
-scraped: 87
-matched: 6
-threshold: 70
----
+| 列 | 说明 |
+|----|------|
+| 日期 | 本次运行日期 |
+| 分数 | LLM 打分（0–100） |
+| 级别 | 强烈推荐 / 值得参考 / 不匹配 |
+| 职位 / 公司 / 地点 | 岗位基本信息 |
+| 匹配理由 | LLM 认为匹配的原因 |
+| 顾虑 | LLM 识别的差距 |
+| 申请建议 | 针对顾虑的具体准备建议（仅强烈推荐岗位） |
+| 链接 | 点击直达 LinkedIn 岗位页 |
+| 投递状态 | 自己填：待投 / 已投 / 面试中 等 |
+| 备注 | 自己填，不会被工具覆盖 |
 
-# 职位匹配结果 2026-06-11
-
-## 高匹配岗位（≥70分）
-
-| 分数 | 职位 | 公司 | 地点 | 发布 | 链接 |
-|------|------|------|------|------|------|
-| 92 | AI Product Manager | Acme Corp | Remote | 3h ago | [申请](https://...) |
-| 85 | AI Solutions Lead | TechCo | Shanghai | 8h ago | [申请](https://...) |
-```
+颜色：绿色 = 强烈推荐（≥ 阈值），黄色 = 值得参考（50–69），无色 = 不匹配（< 50）
 
 ---
 
 ## 常见问题
 
-**Q: Session 过期怎么办？**
+**Q: Session 过期了怎么办？**
 重新运行 `node index.js --setup` 登录即可。
 
-**Q: 结果是 0 个岗位？**
-- 检查 `config.yaml` 里的 `searches` 关键词是否正确
-- 适当放宽 `title_filter.exclude` 的限制
-- 把 `hours` 改成 48 看是否有更多结果
+**Q: 搜到 0 个岗位？**
+- 检查 `searches` 里的关键词和城市拼写
+- 把 `hours` 从 24 改成 48，扩大时间范围
+- 先跑 `--dry-run` 确认搜索阶段是否正常
 
-**Q: 如何指向 Obsidian vault？**
-在 `config.yaml` 里把 `output.dir` 改成你的 vault 路径，例如：
-```yaml
-output:
-  dir: "D:/Users/YourName/MyVault/@job-search"
-```
+**Q: 如何同时搜索中英文职位？**
+在 `searches` 里加两条，一条英文关键词，一条中文关键词。见上方[搜索配置说明](#搜索配置说明)。
+
+**Q: 如何修改搜索条件？**
+直接编辑 `config.yaml` 的 `searches` 部分，保存后下次运行生效。
+
+**Q: Excel 文件保存在哪？**
+`config.yaml` 里 `output.dir` 指定的文件夹下，文件名为 `output.filename`（默认 `job-tracker.xlsx`）。
 
 ---
 
 ## 免责声明
 
-本工具仅供个人求职使用。使用者应：
-- 使用自己的 LinkedIn 账号登录态
-- 不做高频批量抓取（工具内置请求延迟）
-- 不做自动投递
-
-抓取行为可能与 LinkedIn 服务条款存在冲突，使用风险由用户自行承担。
+本工具仅供个人求职使用。使用者应使用自己的 LinkedIn 账号，不做高频批量抓取（工具内置请求延迟），不做自动投递。抓取行为可能与 LinkedIn 服务条款存在冲突，使用风险由用户自行承担。
 
 ---
 
